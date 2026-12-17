@@ -1,0 +1,75 @@
+name: CocoaSuite Pages
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * *'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout CocoaSuite site
+        uses: actions/checkout@v4
+        with:
+          path: site
+          persist-credentials: false
+      - name: Checkout CocoaShot editor
+        uses: actions/checkout@v4
+        with:
+          repository: CocoaSuite/CocoaShot
+          # Test the corresponding app PR until it is merged; production always builds main.
+          ref: ${{ github.event_name == 'pull_request' && github.head_ref == 'feature/cocoashot-web-subpage' && '500f1c11e24c4a50dc6f1e5ee0f10d86a7b76233' || 'main' }}
+          path: shot-src
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: shot-src/package-lock.json
+      - name: Build CocoaShot
+        working-directory: shot-src
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build:web
+      - name: Assemble website with nested editor
+        run: |
+          mkdir -p _site
+          rsync -a --exclude=.git --exclude=.github site/ _site/
+          mkdir -p _site/shot/editor
+          rsync -a --delete shot-src/dist/ _site/shot/editor/
+          touch _site/.nojekyll
+          test -f _site/index.html
+          test -f _site/shot/index.html
+          test -f _site/shot/editor/index.html
+          test -f _site/shot/editor/sw.js
+          test -f _site/shot/editor/manifest.webmanifest
+          grep -q 'href="editor/"' _site/shot/index.html
+          grep -q 'src="./assets/' _site/shot/editor/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: cocoasuite-pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/configure-pages@v5
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
