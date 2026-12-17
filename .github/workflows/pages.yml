@@ -54,6 +54,7 @@ jobs:
           grep -q 'src="./assets/' _site/shot/editor/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: _site
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -73,3 +74,5 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
